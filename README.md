@@ -28,11 +28,11 @@ cf --list-excluded
 
 At the pinned revision the default binary includes 2,752 of 3,031 catalog entries. Hand-written workflows such as OAuth login and local development are excluded, along with generated handlers that require raw responses, passthrough requests, or multipart uploads. `--list-excluded` reports the command and reason for each omission. The runtime uses environment credentials and skips project configuration and interactive prompts. Operations that require confirmation need `--force`.
 
-To use a compatible API endpoint, set `CLOUDFLARE_API_BASE_URL` to its base URL including the API prefix. LLRT trusts public roots and accepts extra PEM certificates through `LLRT_EXTRA_CA_CERTS`.
+To use a compatible API endpoint, set `CLOUDFLARE_API_BASE_URL` to its base URL including the API prefix. The binary trusts bundled public roots and reads the Linux trust store. To select a PEM trust bundle or certificate directory, set `SSL_CERT_FILE` or `SSL_CERT_DIR`.
 
 ## Build from source
 
-Docker Buildx fetches and verifies the pinned Cloudflare source and the LLRT release archive. The build applies a small compatibility patch, bundles the generated commands and their parser, then compiles the bundle with LLRT. The final build stage runs the binary in a scratch image.
+Docker Buildx fetches and verifies the pinned Cloudflare and LLRT sources. A separate stage builds the static LLRT runtime with native certificate support. The build applies a small compatibility patch, bundles the generated commands and their parser, then compiles the bundle with LLRT. The final build stage runs the binary in a scratch image.
 
 ```sh
 docker buildx build --platform linux/amd64 --output type=local,dest=dist .
@@ -46,4 +46,4 @@ For a smaller binary, pass `--build-arg 'CF_NATIVE_DENY=dns/records zones/list'`
 
 The GitHub Actions workflow builds and tests both architectures on pull requests and pushes to `main`. Pushing a `v*` tag also publishes both tested archives and `SHA256SUMS` to a GitHub Release. Each archive contains an executable named `cf` and its licenses.
 
-The tag versions this distribution. `cf --version` reports the upstream CLI version. The initial build uses Cloudflare `cf` at `90aaf73ac` (1.0.0-rc.6) and LLRT v0.10.0-beta. When updating Cloudflare, change the source revision and archive checksum in the Dockerfile, review the compatibility patch and align esbuild and yargs in the npm lockfile with upstream. When updating LLRT, refresh both architecture checksums and its notices in `licenses/llrt/`.
+The tag versions this distribution. `cf --version` reports the upstream CLI version. The initial build uses Cloudflare `cf` at `90aaf73ac` (1.0.0-rc.6) and LLRT v0.10.0-beta. When updating Cloudflare, change the source revision and archive checksum in the Dockerfile, review the compatibility patch and align esbuild and yargs in the npm lockfile with upstream. When updating LLRT, update the tag, its source archive checksum, and its notices in `licenses/llrt/`.

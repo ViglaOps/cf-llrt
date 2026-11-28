@@ -33,13 +33,16 @@ class Fixture(BaseHTTPRequestHandler):
 
 
 def smoke(binary, temp):
-    cert = temp / "cert.pem"
+    ca_dir = temp / "ca"
+    ca_dir.mkdir()
+    cert = ca_dir / "cert.pem"
     key = temp / "key.pem"
     subprocess.run([
         "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
         "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
         "-addext", "basicConstraints=critical,CA:FALSE", "-keyout", key, "-out", cert,
     ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    subprocess.run(["openssl", "rehash", ca_dir], check=True)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(cert, key)
 
@@ -52,7 +55,7 @@ def smoke(binary, temp):
             "CLOUDFLARE_API_TOKEN": "fixture-token",
             "CLOUDFLARE_ACCOUNT_ID": account,
             "CLOUDFLARE_API_BASE_URL": f"https://127.0.0.1:{api.server_port}/client/v4",
-            "LLRT_EXTRA_CA_CERTS": str(cert),
+            "SSL_CERT_FILE": str(cert),
         }
 
         def cf(*args, error=None):
@@ -82,10 +85,12 @@ def smoke(binary, temp):
                 (f"/client/v4/accounts/{account}/workers/observability/telemetry/query",
                  "Bearer fixture-token", query)
             ], api.requests
+            del env["SSL_CERT_FILE"]
+            env["SSL_CERT_DIR"] = str(ca_dir)
             cf("zones", "list", "--name", "example.test", error="fixture denied")
             assert api.requests[1:] == ["/client/v4/zones?name=example.test"], api.requests
 
-            del env["LLRT_EXTRA_CA_CERTS"]
+            del env["SSL_CERT_DIR"]
             cf("zones", "list", "--name", "example.test", error="")
             assert len(api.requests) == 2, "Untrusted TLS connection reached the HTTP handler"
         finally:
