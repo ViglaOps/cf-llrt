@@ -1,0 +1,127 @@
+diff --git a/packages/cli/src/api/error.ts b/packages/cli/src/api/error.ts
+index 3e61d2fec..2fa6c43a5 100644
+--- a/packages/cli/src/api/error.ts
++++ b/packages/cli/src/api/error.ts
+@@ -68,7 +68,7 @@ function buildMessage({ message, statusCode, body }: ApiErrorInit): string {
+ 		lines.push(`Status code: ${statusCode.toString()}`);
+ 	}
+ 	if (body !== undefined && body !== null) {
+-		lines.push(`Body: ${JSON.stringify(body, undefined, 2)}`);
++		lines.push(`Body: ${JSON.stringify(body, null, 2)}`);
+ 	}
+ 	return lines.join("\n");
+ }
+diff --git a/packages/cli/src/lib/body-parser.ts b/packages/cli/src/lib/body-parser.ts
+index 449ff7464..149b69331 100644
+--- a/packages/cli/src/lib/body-parser.ts
++++ b/packages/cli/src/lib/body-parser.ts
+@@ -13,7 +13,7 @@
+ 
+ import { readFileSync } from "node:fs";
+ import { resolve as resolvePath } from "node:path";
+-import { isDeepStrictEqual } from "node:util";
++import { dequal as isDeepStrictEqual } from "dequal/lite";
+ 
+ /**
+  * Set a value at a nested path in an object, creating intermediate objects as needed.
+diff --git a/packages/cli/src/lib/output.ts b/packages/cli/src/lib/output.ts
+index 4db8ea2a9..13777530a 100644
+--- a/packages/cli/src/lib/output.ts
++++ b/packages/cli/src/lib/output.ts
+@@ -1,11 +1,6 @@
+ import { hasQuietFlag } from "./args.js";
+-import { isNonInteractiveOrCI } from "./interactive.js";
+-import { supportsColor, theme } from "./ui/theme.js";
+ import { getResultInfo } from "#api";
+ 
+-/** Maximum JSON size (in characters) for syntax highlighting - prevents performance issues */
+-const MAX_HIGHLIGHTED_JSON_SIZE = 50_000;
+-
+ export interface OutputOptions {
+ 	quiet?: boolean;
+ 	/** Keep explicit machine-readable output free of terminal color codes. */
+@@ -36,8 +31,8 @@ function outputPayload(data: unknown): {
+  * instead.
+  */
+ export function printSuccess(message: string): void {
+-	if (process.stderr.isTTY && !hasQuietFlag()) {
+-		process.stderr.write(`${theme.success("✓")} ${message}\n`);
++	if (process.stderr?.isTTY && !hasQuietFlag()) {
++		process.stderr.write(`✓ ${message}\n`);
+ 	}
+ }
+ 
+@@ -66,7 +61,7 @@ export function formatOutput(data: unknown, options: OutputOptions = {}): void {
+ 		typeof resultInfo === "object" &&
+ 		Object.keys(resultInfo).length > 0
+ 	) {
+-		process.stderr.write(`result_info: ${JSON.stringify(resultInfo)}\n`);
++		console.error(`result_info: ${JSON.stringify(resultInfo)}`);
+ 	}
+ 
+ 	// Null/undefined result: a successful mutation with no interesting body.
+@@ -80,44 +75,5 @@ export function formatOutput(data: unknown, options: OutputOptions = {}): void {
+ 		return;
+ 	}
+ 
+-	console.log(formatJson(payload, options.highlight));
+-}
+-
+-/**
+- * Format JSON with syntax highlighting.
+- * JSON values use semantic theme roles. Skips highlighting for large outputs
+- * to prevent performance issues.
+- */
+-function formatJson(data: unknown, highlight = true): string {
+-	const json = JSON.stringify(data, null, 2);
+-
+-	// Non-interactive output must remain parseable even when FORCE_COLOR is set.
+-	if (
+-		!highlight ||
+-		isNonInteractiveOrCI(process.stdout) ||
+-		!supportsColor() ||
+-		json.length > MAX_HIGHLIGHTED_JSON_SIZE
+-	) {
+-		return json;
+-	}
+-
+-	return json
+-		.replace(
+-			// Match a quoted key followed by a colon, consuming escapes as pairs
+-			// so escaped quotes inside a value cannot be mistaken for key delimiters.
+-			/"((?:[^"\\]|\\.)*)":/g,
+-			(_match, key) => `${theme.jsonKey(`"${key}"`)}:`
+-		)
+-		.replace(
+-			// Match a quoted value after a colon, consuming escapes as pairs
+-			// so only an unescaped quote can end the string.
+-			/: "((?:[^"\\]|\\.)*)"/g,
+-			(_match, value) => `: ${theme.jsonString(`"${value}"`)}`
+-		)
+-		.replace(/: (-?\d+\.?\d*)/g, (_match, num) => `: ${theme.jsonNumber(num)}`)
+-		.replace(
+-			/: (true|false)/g,
+-			(_match, bool) => `: ${theme.jsonBoolean(bool)}`
+-		)
+-		.replace(/: (null)/g, (_match, n) => `: ${theme.muted(n)}`);
++	console.log(JSON.stringify(payload, null, 2));
+ }
+diff --git a/packages/cli/src/lib/schema-flags.ts b/packages/cli/src/lib/schema-flags.ts
+index 816842fce..8209e9430 100644
+--- a/packages/cli/src/lib/schema-flags.ts
++++ b/packages/cli/src/lib/schema-flags.ts
+@@ -14,12 +14,12 @@
+  * from a runtime lookup. Arrays stay whole: their nesting is per-element
+  * and repeats, which a flag name can't express.
+  */
+-import { isDeepStrictEqual } from "node:util";
++import { dequal as isDeepStrictEqual } from "dequal/lite";
+ import { setNestedValue } from "./body-parser.js";
+ import { flagOwnership, GLOBAL_OPTION_NAMES } from "./global-options.js";
+ import { resolveFileToken } from "./input-validation.js";
+ import { sanitizeTerminalText } from "./ui/sanitize.js";
+-import { theme } from "./ui/theme.js";
++import { theme } from "#lib/ui/theme.js";
+ 
+ export { sanitizeTerminalText } from "./ui/sanitize.js";
+ 
